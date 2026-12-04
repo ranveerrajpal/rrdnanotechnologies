@@ -1,0 +1,7 @@
+project_id = "rrd-nanotechnologies"
+
+[functions.submit-enquiry]
+verify_jwt = false
+
+[functions.admin-enquiries]
+verify_jwt = false

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Private enquiries · RRD Nanotechnologies</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <style>
+    :root{color-scheme:dark;--bg:#101615;--panel:#171f1d;--line:#34413e;--fg:#eef3f1;--muted:#9aa8a4;--accent:#3fd0bb}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px "IBM Plex Sans",system-ui,sans-serif}
+    main{width:min(1180px,calc(100% - 32px));margin:42px auto}
+    .panel{background:var(--panel);border:1px solid var(--line);padding:clamp(20px,4vw,34px);border-radius:8px}
+    h1{font-size:clamp(24px,4vw,34px);margin:0 0 8px}p{color:var(--muted);line-height:1.55}
+    label{display:block;margin:18px 0 7px}input{width:100%;padding:13px;background:#0d1211;color:white;border:1px solid #53625e;border-radius:4px;font:inherit}
+    button,.btn{display:inline-block;padding:11px 16px;background:var(--accent);color:#08110f;border:0;border-radius:3px;font:600 14px inherit;text-decoration:none;cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}.muted{color:var(--muted)}.error{color:#ffb4a9}.success{color:var(--accent)}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+    .actions{display:flex;gap:10px;flex-wrap:wrap}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:6px}
+    table{width:100%;border-collapse:collapse;min-width:900px}th,td{text-align:left;vertical-align:top;padding:12px;border-bottom:1px solid var(--line);max-width:360px;overflow-wrap:anywhere}
+    th{color:var(--muted);font-weight:500;background:#121917}td.message{white-space:pre-wrap;min-width:260px}
+    .hidden{display:none!important}.count{font-family:"IBM Plex Mono",monospace;color:var(--accent)}
+    @media(max-width:600px){main{margin:18px auto}.top{align-items:flex-start}.actions{width:100%}.actions button{flex:1}}
+  </style>
+</head>
+<body>
+<main>
+  <section class="panel" id="loginPanel">
+    <h1>RRD · Private enquiries</h1>
+    <p>Administrator sign-in. Only email accounts explicitly authorised in the Supabase function settings can view submissions.</p>
+    <form id="loginForm">
+      <label for="email">Admin email</label><input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+      <div style="margin-top:20px"><button id="loginButton" type="submit">Sign in</button></div>
+    </form>
+    <p id="loginStatus" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel hidden" id="dataPanel">
+    <div class="top">
+      <div><h1>Website enquiries</h1><p><span class="count" id="total">0</span> total records · newest first</p></div>
+      <div class="actions"><button id="refreshButton" type="button">Refresh</button><button id="exportButton" type="button">Download CSV for Excel</button><button id="logoutButton" type="button">Sign out</button></div>
+    </div>
+    <p id="dataStatus" role="status" aria-live="polite"></p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Received</th><th>Name</th><th>Organisation</th><th>Email</th><th>Phone</th><th>Type</th><th>Message</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p class="muted">This page is not linked from the public navigation. Keep the admin email account and password private.</p>
+  </section>
+</main>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+  "use strict";
+  const cfg=window.RRD_CONFIG||{};
+  const loginPanel=document.getElementById("loginPanel"),dataPanel=document.getElementById("dataPanel");
+  const loginForm=document.getElementById("loginForm"),loginStatus=document.getElementById("loginStatus");
+  const dataStatus=document.getElementById("dataStatus"),rowsEl=document.getElementById("rows");
+  let client=null,session=null,records=[],currentOffset=0,totalRecords=0;
+  const pageSize=500;
+  function text(el,value){el.textContent=value||"";}
+  function ready(){
+    return window.supabase&&cfg.supabaseUrl&&cfg.supabaseAnonKey&&cfg.supabaseUrl.indexOf("YOUR_PROJECT_REF")<0&&cfg.supabaseAnonKey.indexOf("YOUR_")<0;
+  }
+  function showLogin(){loginPanel.classList.remove("hidden");dataPanel.classList.add("hidden");}
+  function showData(){loginPanel.classList.add("hidden");dataPanel.classList.remove("hidden");}
+  async function load(){
+    if(!session){showLogin();return;}
+    showData();text(dataStatus,"Loading enquiries…");rowsEl.replaceChildren();records=[];
+    try{
+      const response=await fetch(cfg.functionsUrl+"/admin-enquiries?offset="+currentOffset+"&limit="+pageSize,{
+        headers:{apikey:cfg.supabaseAnonKey,Authorization:"Bearer "+session.access_token}
+      });
+      const body=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(body.error||"Could not load enquiries.");
+      records=body.enquiries||[];totalRecords=body.total||0;text(document.getElementById("total"),String(totalRecords));
+      records.forEach(function(r){
+        const tr=document.createElement("tr");
+        [r.created_at?new Date(r.created_at).toLocaleString():"",r.name,r.organisation,r.email,r.phone,r.enquiry_type,r.message].forEach(function(v,i){
+          const td=document.createElement("td");td.textContent=v||"";if(i===6)td.className="message";tr.appendChild(td);
+        });rowsEl.appendChild(tr);
+      });
+      text(dataStatus,records.length?"Showing the latest "+records.length+" enquiries.":"No enquiries received yet.");
+      if((body.total||0)>records.length)text(dataStatus,"Showing latest "+records.length+" of "+body.total+" enquiries. Contact the site owner to export older records in batches.");
+    }catch(e){text(dataStatus,e.message);dataStatus.className="error";}
+  }
+  if(!ready()){
+    text(loginStatus,"Deployment configuration is incomplete. Set the Supabase URL, anon key and Functions URL in config.js.");
+    document.getElementById("loginButton").disabled=true;
+  }else{
+    client=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
+    client.auth.getSession().then(function(result){session=result.data.session;if(session)load();});
+    client.auth.onAuthStateChange(function(_event,newSession){session=newSession;if(session)load();else showLogin();});
+  }
+  loginForm.addEventListener("submit",async function(e){
+    e.preventDefault();if(!client)return;
+    const button=document.getElementById("loginButton");button.disabled=true;text(loginStatus,"Signing in…");
+    const {data,error}=await client.auth.signInWithPassword({email:document.getElementById("email").value.trim(),password:document.getElementById("password").value});
+    button.disabled=false;
+    if(error){text(loginStatus,error.message);loginStatus.className="error";return;}
+    session=data.session;text(loginStatus,"");await load();
+  });
+  document.getElementById("refreshButton").addEventListener("click",function(){load(currentOffset);});
+  document.getElementById("prevButton").addEventListener("click",function(){load(Math.max(0,currentOffset-pageSize));});
+  document.getElementById("nextButton").addEventListener("click",function(){load(currentOffset+pageSize);});
+  document.getElementById("logoutButton").addEventListener("click",async function(){if(client)await client.auth.signOut();session=null;showLogin();});
+  document.getElementById("exportButton").addEventListener("click",function(){
+    if(!records.length){text(dataStatus,"There are no records to export on this page.");return;}
+    const cols=["id","created_at","name","organisation","email","phone","enquiry_type","message"];
+    const csv=[cols.join(",")].concat(records.map(function(r){return cols.map(function(k){
+      let v=String(r[k]??"");if(/^[\s]*[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';
+    }).join(",");})).join("\r\n");
+    const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="RRD_website_enquiries_page_"+(Math.floor(currentOffset/pageSize)+1)+".csv";a.click();URL.revokeObjectURL(url);
+  });
+})();
+</script>
+</body></html>
