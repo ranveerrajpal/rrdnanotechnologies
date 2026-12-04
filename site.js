@@ -106,7 +106,11 @@
     var W=0,H=0,particles=[],raf=0,visible=true,pageVisible=!document.hidden;
     function resize(){
       var r=surface.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);
-      W=Math.max(1,Math.round(r.width));H=Math.max(1,Math.round(r.height));
+      var nw=Math.max(1,Math.round(r.width)),nh=Math.max(1,Math.round(r.height));
+      /* Phones fire resize events while scrolling (address bar showing/hiding). If this surface did not
+         really change size, keep the particles exactly as they are instead of re-creating them. */
+      if(particles.length&&Math.abs(nw-W)<2&&Math.abs(nh-H)<2)return;
+      W=nw;H=nh;
       cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
       ctx.setTransform(dpr,0,0,dpr,0,0);
       var count=Math.max(24,Math.min(58,Math.round(W*H/18000)));
@@ -213,7 +217,11 @@
     function build(){
       var rect=surface.getBoundingClientRect();
       var dpr=Math.min(window.devicePixelRatio||1,2);
-      W=Math.max(1,Math.round(rect.width));H=Math.max(1,Math.round(rect.height));
+      var nw=Math.max(1,Math.round(rect.width)),nh=Math.max(1,Math.round(rect.height));
+      /* Phones fire resize events while scrolling (address bar showing/hiding). If this surface did not
+         really change size, keep the particles exactly as they are instead of re-creating them. */
+      if(bodies.length&&Math.abs(nw-W)<2&&Math.abs(nh-H)<2)return;
+      W=nw;H=nh;
       cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
       ctx.setTransform(dpr,0,0,dpr,0,0);bodies=[];
       var n;
