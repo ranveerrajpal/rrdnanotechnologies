@@ -91,5 +91,54 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: "We could not save your application. Please try again later." }, 500, origin);
   }
 
+  // Send notification email after the enquiry is saved.
+  const resendApiKey = Deno.env.get("RESEND_API_KEY");
+
+  if (!resendApiKey) {
+    console.error("RESEND_API_KEY is not configured.");
+  } else {
+    try {
+      const emailResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: "RRD Nanotechnologies <onboarding@resend.dev>",
+          to: ["rrdnanotechnologies@gmail.com"],
+          reply_to: fields.email,
+          subject: `New ${fields.enquiry_type} Enquiry - RRD Nanotechnologies`,
+          text: `A new enquiry has been received through the RRD Nanotechnologies website.
+
+Name: ${fields.name}
+Organisation: ${fields.organisation || "Not provided"}
+Email: ${fields.email}
+Phone: ${fields.phone || "Not provided"}
+Enquiry Type: ${fields.enquiry_type}
+
+Message:
+${fields.message}
+
+Please log in to your admin dashboard to manage this enquiry.`,
+        }),
+      });
+
+      const emailResult = await emailResponse.text();
+
+      if (!emailResponse.ok) {
+        console.error(
+          "Resend email failed:",
+          emailResponse.status,
+          emailResult
+        );
+      } else {
+        console.log("Enquiry notification accepted by Resend:", emailResult);
+      }
+    } catch (emailError) {
+      console.error("Email notification error:", emailError);
+    }
+  }
+
   return json({ ok: true, message: "Your enquiry has been securely received." }, 201, origin);
 });
